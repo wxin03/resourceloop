@@ -1,0 +1,18 @@
+{
+  "name": "resourceloop",
+  "version": "1.0.0",
+  "description": "Neighbourhood platform to borrow, lend, sell and give away second-hand items instead of throwing them away.",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "reset": "node src/reset.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  },
+  "license": "MIT"
+}

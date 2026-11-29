@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ResourceLoop</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@600;700&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <div class="brand">ResourceLoop</div>
+        <h1>Borrow it, buy it second-hand, or pass it on</h1>
+        <p class="sub">Before something goes in the bin, give it another life in your neighbourhood.</p>
+      </div>
+      <div class="meter" aria-live="polite">
+        <div><b id="mReuses">0</b><span>items reused</span></div>
+        <div><b id="mSaved">S$0</b><span>not spent on new</span></div>
+        <div><b id="mKg">0 kg</b><span>waste avoided</span></div>
+        <div><b id="mRescued">0</b><span>saved from the bin</span></div>
+      </div>
+    </div>
+    <div class="navrow">
+      <nav aria-label="Sections">
+        <a href="#market" data-v="market">Marketplace</a>
+        <a href="#clear" data-v="clear">Clearing out</a>
+        <a href="#requests" data-v="requests">Wishlist</a>
+        <a href="#post" data-v="post">Post an item</a>
+        <a href="#activity" data-v="activity">My activity</a>
+        <a href="#blocks" data-v="blocks">Leaderboard</a>
+      </nav>
+      <div class="me-row">
+        <div class="bellwrap">
+          <button class="who bell" id="bell" type="button" aria-label="Notifications" aria-expanded="false" hidden>Alerts <span id="bellN"></span></button>
+          <div class="notes" id="notes" hidden></div>
+        </div>
+        <button class="who" id="who" type="button">Sign in</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="band"><div class="wrap">
+
+  <section class="view" id="v-market">
+    <div class="seg" id="typeSeg" role="group" aria-label="Listing type">
+      <button type="button" data-t="" aria-pressed="true">Everything</button>
+      <button type="button" data-t="lend" aria-pressed="false">Borrow</button>
+      <button type="button" data-t="sell" aria-pressed="false">Buy second-hand</button>
+      <button type="button" data-t="free" aria-pressed="false">Free</button>
+    </div>
+    <div class="tools">
+      <input id="q" type="search" placeholder="Search drills, desks, strollers…" aria-label="Search items">
+      <select id="cat" aria-label="Category"><option value="">All categories</option></select>
+      <select id="sort" aria-label="Sort">
+        <option value="newest">Newest</option>
+        <option value="saving">Biggest saving</option>
+        <option value="cheapest">Cheapest</option>
+        <option value="popular">Most shared</option>
+      </select>
+      <label class="tog"><input type="checkbox" id="avail" checked> Available only</label>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section class="view" id="v-clear">
+    <div class="cols">
+      <div class="panel">
+        <h2>Clearing something out?</h2>
+        <p class="note">Spring cleaning, moving house, or it's just taking up space. Tell us what it is, then choose what happens to it.</p>
+        <form id="binForm" novalidate>
+          <div class="f"><label for="bTitle">What is it?</label><input id="bTitle" maxlength="60" placeholder="e.g. Old sofa, box of toys, printer"></div>
+          <div class="row2">
+            <div class="f"><label for="bCat">Category</label><select id="bCat"></select></div>
+            <div class="f"><label for="bCond">Condition</label><select id="bCond"></select></div>
+          </div>
+          <div class="checks">
+            <label class="tog"><input type="checkbox" id="bPlug"> It has a plug or battery</label>
+            <label class="tog"><input type="checkbox" id="bBulky"> It's big (furniture, mattress, etc.)</label>
+          </div>
+
+          <div class="choice" id="binChoice" role="radiogroup" aria-label="What do you want to do">
+            <button type="button" data-c="countdown" aria-pressed="true"><b>Give neighbours a chance first</b><span>It goes up as a free item with a countdown, and everyone in the estate gets an alert. If nobody claims it, we'll tell you how to throw it away properly.</span></button>
+            <button type="button" data-c="now" aria-pressed="false"><b>Throw it away now</b><span>Nothing gets posted. We'll just tell you which bin it goes in, or who to call.</span></button>
+          </div>
+
+          <div id="binCd">
+            <div class="row2">
+              <div class="f"><label for="bHours">Leaving in</label><select id="bHours"></select></div>
+              <div class="f"><label for="bNew">Roughly what it cost new (S$)</label><input id="bNew" type="number" min="1" max="10000" value="50"></div>
+            </div>
+            <div class="f"><label for="bDesc">Anything people should know?</label><textarea id="bDesc" rows="2" maxlength="300" placeholder="e.g. Leaving it outside my door, #09-123. Bring a trolley."></textarea></div>
+          </div>
+          <p class="err" id="bErr" role="alert"></p>
+          <button class="btn" type="submit" id="bSubmit">Start countdown</button>
+        </form>
+      </div>
+      <div>
+        <div id="guideBox" hidden>
+          <h2 class="h2" id="guideTitle">Where it goes</h2>
+          <ol class="guide" id="guide"></ol>
+        </div>
+        <h2 class="h2">Leaving soon</h2>
+        <p class="note">These are going in the bin when the timer runs out. Claim one and it counts as rescued.</p>
+        <div class="grid" id="leaving"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="v-requests">
+    <div class="cols">
+      <div>
+        <h2 class="h2">Neighbours are looking for</h2>
+        <div class="tools">
+          <input id="rq" type="search" placeholder="Search wishes…" aria-label="Search wishes">
+          <select id="rCatF" aria-label="Category"><option value="">All categories</option></select>
+          <label class="tog"><input type="checkbox" id="rOpen" checked> Open only</label>
+        </div>
+        <div class="grid" id="reqGrid"></div>
+      </div>
+      <div>
+        <div class="panel">
+          <h2>Add to your wishlist</h2>
+          <p class="note">When someone lists something that fits, you both get told straight away.</p>
+          <form id="reqForm" novalidate>
+            <div class="f"><label for="rTitle">What do you need?</label><input id="rTitle" maxlength="60" placeholder="e.g. Ladder, baby cot, rice cooker" required></div>
+            <div class="row2">
+              <div class="f"><label for="rCat">Category</label><select id="rCat"></select></div>
+              <div class="f"><label for="rWant">I'd like to</label>
+                <select id="rWant"><option value="any">Borrow, buy or take free</option><option value="borrow">Borrow it</option><option value="buy">Buy second-hand</option><option value="free">Take it for free</option></select></div>
+            </div>
+            <div class="row2">
+              <div class="f" id="fBudget"><label for="rBudget">Budget (S$, optional)</label><input id="rBudget" type="number" min="0" max="10000" placeholder="0"></div>
+              <div class="f"><label for="rBy">Needed by (optional)</label><input id="rBy" type="date"></div>
+            </div>
+            <div class="f"><label for="rDesc">Details</label><textarea id="rDesc" rows="3" maxlength="300" placeholder="Size, how long you need it, where you can collect"></textarea></div>
+            <p class="err" id="rErr" role="alert"></p>
+            <button class="btn" type="submit">Add wish</button>
+          </form>
+        </div>
+        <h3 class="h3">Your wishes</h3>
+        <div class="list" id="myReqs"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="v-post">
+    <div class="cols">
+      <div class="panel">
+        <h2>What do you want to do with it?</h2>
+        <form id="postForm" novalidate>
+          <div class="seg" id="postSeg" role="radiogroup" aria-label="Listing type">
+            <button type="button" data-t="lend" aria-pressed="true">Lend it</button>
+            <button type="button" data-t="sell" aria-pressed="false">Sell it</button>
+            <button type="button" data-t="free" aria-pressed="false">Give it away</button>
+          </div>
+          <div class="f"><label for="pTitle">Item name</label><input id="pTitle" maxlength="60" placeholder="e.g. Cordless vacuum" required></div>
+          <div class="row2">
+            <div class="f"><label for="pCat">Category</label><select id="pCat"></select></div>
+            <div class="f"><label for="pCond">Condition</label><select id="pCond"></select></div>
+          </div>
+          <div class="row2">
+            <div class="f"><label for="pNew">Price if bought new (S$)</label><input id="pNew" type="number" min="1" max="10000" value="100"></div>
+            <div class="f" id="fPrice"><label for="pPrice">Your selling price (S$)</label><input id="pPrice" type="number" min="1" value="30"></div>
+            <div class="f" id="fDays"><label for="pDays">Max loan length</label>
+              <select id="pDays"><option value="3">3 days</option><option value="7" selected>7 days</option><option value="14">14 days</option></select></div>
+          </div>
+          <div class="f"><label for="pDesc">Description</label><textarea id="pDesc" rows="3" maxlength="300" placeholder="Condition details, what's included, where to collect"></textarea></div>
+          <p class="err" id="pErr" role="alert"></p>
+          <button class="btn" type="submit" id="pSubmit">Post listing</button>
+        </form>
+      </div>
+      <div>
+        <h2 class="h2">How the loop closes</h2>
+        <div class="loop">
+          <div><b>Lend</b>Things you use once a year get used every week by someone.</div>
+          <div><b>Sell</b>Outgrown or unneeded items find a buyer next door, not the bin.</div>
+          <div><b>Give away</b>Free items get collected instead of becoming bulky waste.</div>
+          <div><b>Count it</b>Every reuse adds money saved and kg avoided to your block's score.</div>
+        </div>
+        <h3 class="h3">Your listings</h3>
+        <div class="list" id="mine"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="v-activity">
+    <div class="cols">
+      <div>
+        <h2 class="h2">Currently borrowing</h2>
+        <div class="list" id="borrowing"></div>
+        <h3 class="h3">Recent activity</h3>
+        <div class="list" id="history"></div>
+      </div>
+      <div class="panel">
+        <h2>Your impact</h2>
+        <div class="kv" id="impact"></div>
+        <p class="note">Savings compare with buying new. Waste avoided uses a typical product weight per category, as an estimate.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="v-blocks">
+    <h2 class="h2" id="lbTitle">Block leaderboard</h2>
+    <p class="note" id="lbNote"></p>
+    <div class="lb" id="lb"></div>
+    <h3 class="h3">Top neighbours</h3>
+    <div class="lb" id="topUsers"></div>
+  </section>
+
+</div></main>
+
+<footer class="band"><div class="wrap foot">
+  <button class="btn alt" id="reset" type="button">Reset data</button>
+</div></footer>
+
+<dialog id="loginDlg">
+  <form id="loginForm" method="dialog">
+    <h2>Sign in to your block</h2>
+    <p class="note">New here? Just type your name and pick your block.</p>
+    <div class="f"><label for="lName">Your name</label><input id="lName" maxlength="30" required></div>
+    <div class="f"><label for="lBlock">Block</label><select id="lBlock"></select></div>
+    <p class="err" id="lErr" role="alert"></p>
+    <div class="acts"><button class="btn alt" type="button" data-close>Cancel</button><button class="btn" type="submit">Continue</button></div>
+  </form>
+</dialog>
+
+<dialog id="actDlg">
+  <form id="actForm" method="dialog">
+    <h2 id="aTitle"></h2>
+    <p class="note" id="aSub"></p>
+    <div class="f" id="aDaysF"><label for="aDays">Borrow for</label><select id="aDays"></select></div>
+    <p id="aSave"></p>
+    <p class="err" id="aErr" role="alert"></p>
+    <div class="acts"><button class="btn alt" type="button" data-close>Cancel</button><button class="btn" type="submit" id="aGo">Confirm</button></div>
+  </form>
+</dialog>
+
+<dialog id="offerDlg">
+  <form id="offerForm" method="dialog">
+    <h2 id="oTitle"></h2>
+    <p class="note" id="oSub"></p>
+    <div class="f"><label for="oMsg">Your message</label><textarea id="oMsg" rows="3" maxlength="200" placeholder="e.g. I can lend mine this weekend. Collect from my unit at Blk 410."></textarea></div>
+    <p class="err" id="oErr" role="alert"></p>
+    <div class="acts"><button class="btn alt" type="button" data-close>Cancel</button><button class="btn" type="submit">Offer to help</button></div>
+  </form>
+</dialog>
+
+<dialog id="guideDlg">
+  <form method="dialog">
+    <h2 id="gTitle"></h2>
+    <p class="note" id="gSub"></p>
+    <ol class="guide" id="gList"></ol>
+    <div class="acts">
+      <button class="btn alt" type="button" id="gExtend">Give it 24h more</button>
+      <button class="btn alt" type="button" id="gRemove">I've thrown it out</button>
+      <button class="btn" type="button" data-close>Close</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="matchDlg">
+  <form method="dialog">
+    <p class="kicker">Wishlist match</p>
+    <h2 id="mTitle"></h2>
+    <p class="note" id="mText"></p>
+    <div id="mCard"></div>
+    <div class="acts"><button class="btn alt" type="button" data-close>Later</button><button class="btn" type="button" id="mGo">Take a look</button></div>
+  </form>
+</dialog>
+
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>

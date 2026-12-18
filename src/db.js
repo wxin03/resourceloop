@@ -1,48 +1,42 @@
-// Data lives in data/db.json. It gets copied from seed.json the first time.
+// Postgres connection pool + a couple of helpers used by the routes.
+require('dotenv').config({ quiet: true });
 const fs = require('fs');
 const path = require('path');
+const { Pool, types } = require('pg');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
-const DB_FILE = path.join(DATA_DIR, 'db.json');
-const SEED_FILE = path.join(DATA_DIR, 'seed.json');
+// NUMERIC comes back as a string by default (to avoid precision loss). Our prices are
+// small, so plain JS numbers are fine and save us parseFloat-ing everywhere.
+types.setTypeParser(types.builtins.NUMERIC, v => (v === null ? null : parseFloat(v)));
+// keep DATE columns as 'YYYY-MM-DD' instead of a JS Date at local midnight
+types.setTypeParser(types.builtins.DATE, v => v);
 
-let db = null;
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL || 'postgres://postgres:postgres@localhost:5432/resourceloop',
+  ssl: process.env.PGSSL === 'true' ? { rejectUnauthorized: false } : undefined,
+  max: Number(process.env.PG_POOL_MAX) || 10
+});
 
-function load() {
-  if (!fs.existsSync(DB_FILE)) fs.copyFileSync(SEED_FILE, DB_FILE);
-  db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
-  if (!Array.isArray(db.requests)) db.requests = [];
-  if (!Array.isArray(db.notifications)) db.notifications = [];
-  db.requests.forEach(r => { if (!Array.isArray(r.matches)) r.matches = []; });
+const query = (text, params) => pool.query(text, params);
 
-  // seed.json stores countdowns as "hours from now" so they're always live after a reset
-  let changed = false;
-  db.listings.forEach(l => {
-    if (l.expiresInHours != null) {
-      l.expiresAt = new Date(Date.now() + l.expiresInHours * 3600e3).toISOString();
-      delete l.expiresInHours;
-      changed = true;
-    }
-  });
-  if (changed) save();
-  return db;
+// Runs fn inside BEGIN/COMMIT on a single client and rolls back if anything throws.
+async function tx(fn) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
-function save() {
-  // write to .tmp first so we never end up with a half-written file
-  const tmp = DB_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
-  fs.renameSync(tmp, DB_FILE);
+async function migrate() {
+  const sql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
+  await pool.query(sql);
 }
 
-function reset() {
-  fs.copyFileSync(SEED_FILE, DB_FILE);
-  return load();
-}
-
-function nextId() {
-  db.nextId += 1;
-  return db.nextId;
-}
-
-module.exports = { load, save, reset, nextId, get: () => db };
+module.exports = { pool, query, tx, migrate };

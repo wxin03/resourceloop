@@ -1,4 +1,5 @@
 node_modules/
+uploads/
+.env
 data/db.json
 data/db.json.tmp
-.env

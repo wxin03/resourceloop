@@ -2,8 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3b584b">
+<meta name="description" content="Borrow, buy second-hand or give away things in your neighbourhood instead of throwing them out.">
 <title>ResourceLoop</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@600;700&family=Figtree:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="styles.css">
@@ -14,24 +17,25 @@
     <div class="top">
       <div>
         <div class="brand">ResourceLoop</div>
-        <h1>Borrow it, buy it second-hand, or pass it on</h1>
-        <p class="sub">Before something goes in the bin, give it another life in your neighbourhood.</p>
+        <h1>Need it? Borrow. 
+          Don't need it? Pass it on.</h1>
+        <p class="sub">Before it goes in the bin, let it find a new home around the neighbourhood ba.</p>
       </div>
       <div class="meter" aria-live="polite">
         <div><b id="mReuses">0</b><span>items reused</span></div>
-        <div><b id="mSaved">S$0</b><span>not spent on new</span></div>
-        <div><b id="mKg">0 kg</b><span>waste avoided</span></div>
-        <div><b id="mRescued">0</b><span>saved from the bin</span></div>
+        <div><b id="mSaved">S$0</b><span>saved in total sia</span></div>
+        <div><b id="mKg">0 kg</b><span>less waste eh</span></div>
+        <div><b id="mRescued">0</b><span>rescued from the bin</span></div>
       </div>
     </div>
     <div class="navrow">
       <nav aria-label="Sections">
-        <a href="#market" data-v="market">Marketplace</a>
-        <a href="#clear" data-v="clear">Clearing out</a>
-        <a href="#requests" data-v="requests">Wishlist</a>
-        <a href="#post" data-v="post">Post an item</a>
+        <a href="#market" data-v="market">See what's around</a>
+        <a href="#clear" data-v="clear">Clear out</a>
+        <a href="#requests" data-v="requests">My wishlist</a>
+        <a href="#post" data-v="post">List an item</a>
         <a href="#activity" data-v="activity">My activity</a>
-        <a href="#blocks" data-v="blocks">Leaderboard</a>
+        <a href="#blocks" data-v="blocks">Top in the place</a>
       </nav>
       <div class="me-row">
         <div class="bellwrap">
@@ -94,6 +98,9 @@
               <div class="f"><label for="bNew">Roughly what it cost new (S$)</label><input id="bNew" type="number" min="1" max="10000" value="50"></div>
             </div>
             <div class="f"><label for="bDesc">Anything people should know?</label><textarea id="bDesc" rows="2" maxlength="300" placeholder="e.g. Leaving it outside my door, #09-123. Bring a trolley."></textarea></div>
+            <div class="f"><span class="lbl">Photos <small>optional, up to 4</small></span>
+              <div class="pics" id="bPics"><label class="addpic"><input type="file" id="bPhotos" accept="image/jpeg,image/png,image/webp,image/gif" multiple><span>+ Add photos</span></label></div>
+            </div>
           </div>
           <p class="err" id="bErr" role="alert"></p>
           <button class="btn" type="submit" id="bSubmit">Start countdown</button>
@@ -170,6 +177,9 @@
               <select id="pDays"><option value="3">3 days</option><option value="7" selected>7 days</option><option value="14">14 days</option></select></div>
           </div>
           <div class="f"><label for="pDesc">Description</label><textarea id="pDesc" rows="3" maxlength="300" placeholder="Condition details, what's included, where to collect"></textarea></div>
+          <div class="f"><span class="lbl">Photos <small>optional, up to 4</small></span>
+            <div class="pics" id="pPics"><label class="addpic"><input type="file" id="pPhotos" accept="image/jpeg,image/png,image/webp,image/gif" multiple><span>+ Add photos</span></label></div>
+          </div>
           <p class="err" id="pErr" role="alert"></p>
           <button class="btn" type="submit" id="pSubmit">Post listing</button>
         </form>
@@ -215,7 +225,7 @@
 </div></main>
 
 <footer class="band"><div class="wrap foot">
-  <button class="btn alt" id="reset" type="button">Reset data</button>
+  <button class="btn alt" id="reset" type="button" hidden>Reset data</button>
 </div></footer>
 
 <dialog id="loginDlg">
@@ -231,8 +241,10 @@
 
 <dialog id="actDlg">
   <form id="actForm" method="dialog">
+    <div id="aPics"></div>
     <h2 id="aTitle"></h2>
     <p class="note" id="aSub"></p>
+    <p class="adesc" id="aDesc"></p>
     <div class="f" id="aDaysF"><label for="aDays">Borrow for</label><select id="aDays"></select></div>
     <p id="aSave"></p>
     <p class="err" id="aErr" role="alert"></p>
@@ -273,6 +285,15 @@
   </form>
 </dialog>
 
+<dialog id="viewDlg" class="wide">
+  <form method="dialog">
+    <h2 id="vTitle"></h2>
+    <div id="vPics"></div>
+    <div class="acts"><button class="btn" type="button" data-close>Close</button></div>
+  </form>
+</dialog>
+
+<input type="file" id="morePics" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
 <div id="toast" role="status"></div>
 <script src="app.js"></script>
 </body>

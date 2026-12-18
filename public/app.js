@@ -18,17 +18,74 @@
   let guideFor = null;
   let matchListing = null;
 
-  // API
+  // API. Pass a FormData body for uploads and the browser sets the multipart header itself.
   async function api(path, opts = {}) {
+    const form = opts.body instanceof FormData;
     const res = await fetch('/api' + path, {
-      headers: { 'Content-Type': 'application/json' },
       ...opts,
-      body: opts.body ? JSON.stringify(opts.body) : undefined
+      headers: form ? {} : { 'Content-Type': 'application/json' },
+      body: !opts.body ? undefined : form ? opts.body : JSON.stringify(opts.body)
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Something went wrong.');
     return data;
   }
+
+  function toForm(fields, files = []) {
+    const fd = new FormData();
+    Object.entries(fields).forEach(([k, v]) => fd.append(k, v ?? ''));
+    files.forEach(f => fd.append('photos', f));
+    return fd;
+  }
+
+  // Phone photos are often 4000px+ and several MB. Scale them down before uploading
+  // so posting works on mobile data. If the browser can't decode it, send the original.
+  async function shrink(file) {
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 500e3) return file;
+    try {
+      const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * scale);
+      c.height = Math.round(bmp.height * scale);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; // transparent PNGs would turn black as JPEG
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(bmp, 0, 0, c.width, c.height);
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+      return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file;
+    } catch (e) { return file; }
+  }
+
+  // file input + thumbnails with remove buttons. Keeps its own list so you can add in several goes.
+  function photoPicker(inputId, listId) {
+    let picked = [];
+    const input = $(inputId), list = $(listId);
+    function draw() {
+      list.querySelectorAll('.thumbp').forEach(el => { URL.revokeObjectURL(el.dataset.url); el.remove(); });
+      picked.forEach((f, i) => {
+        const url = URL.createObjectURL(f);
+        list.insertAdjacentHTML('beforeend', `<div class="thumbp" data-url="${url}"><img src="${url}" alt="">
+          <button type="button" data-unpick="${i}" aria-label="Remove photo">&times;</button></div>`);
+      });
+      list.querySelector('.addpic').hidden = picked.length >= META.maxPhotos;
+    }
+    input.addEventListener('change', async () => {
+      const room = META.maxPhotos - picked.length;
+      const chosen = [...input.files];
+      if (chosen.length > room) toast(`Up to ${META.maxPhotos} photos per item.`);
+      picked = picked.concat(await Promise.all(chosen.slice(0, room).map(shrink)));
+      input.value = '';
+      draw();
+    });
+    list.addEventListener('click', e => {
+      const b = e.target.closest('[data-unpick]'); if (!b) return;
+      picked.splice(Number(b.dataset.unpick), 1); draw();
+    });
+    return { files: () => picked, clear: () => { picked = []; draw(); } };
+  }
+
+  const photoTag = (src, alt, cls = '') => `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async"${cls ? ` class="${cls}"` : ''}>`;
 
   function toast(msg) {
     const t = $('toast');
@@ -109,14 +166,35 @@
     const badge = l.rescued ? '<span class="type rescued">Rescued!</span>'
       : leaving ? '<span class="type leaving">Leaving soon</span>'
       : `<span class="type ${l.type}">${TYPE_LABEL[l.type]}</span>`;
-    return `<article class="item${avail ? '' : ' gone'}${leaving ? ' leaving' : ''}${l.rescued ? ' saved' : ''}">
-      <div class="itop">${badge}<span class="status">${status}</span></div>
-      <h3>${esc(l.title)}</h3>
-      <p class="desc">${esc(l.description)}</p>
-      <div class="price">${price}</div>
-      <div class="meta"><span>${esc(l.ownerName)}, ${esc(l.block)}</span><span>${esc(l.categoryName)}</span>${l.timesShared && !l.expiresAt ? `<span>Shared ${l.timesShared}×</span>` : ''}</div>
-      <button class="btn" type="button" data-act="${ACT_FOR[l.type]}" data-id="${l.id}" ${avail && !mine ? '' : 'disabled'}>${label}</button>
+    const photos = l.photos || [];
+    const pic = photos.length
+      ? `<button type="button" class="pic" data-view="${l.id}" aria-label="See photos of ${esc(l.title)}">${photoTag(photos[0], l.title)}
+          ${photos.length > 1 ? `<span class="count">1/${photos.length}</span>` : ''}</button>`
+      : `<div class="pic none"><span>${esc(l.categoryName)}</span></div>`;
+    return `<article class="item listing${avail ? '' : ' gone'}${leaving ? ' leaving' : ''}${l.rescued ? ' saved' : ''}">
+      <div class="media">${pic}<div class="badge">${badge}</div></div>
+      <div class="body">
+        <span class="status">${status}</span>
+        <h3>${esc(l.title)}</h3>
+        <p class="desc">${esc(l.description)}</p>
+        <div class="price">${price}</div>
+        <div class="meta"><span>${esc(l.ownerName)}, ${esc(l.block)}</span><span class="hide-sm">${esc(l.categoryName)}</span>${l.timesShared && !l.expiresAt ? `<span class="hide-sm">Shared ${l.timesShared}×</span>` : ''}</div>
+        <button class="btn" type="button" data-act="${ACT_FOR[l.type]}" data-id="${l.id}" ${avail && !mine ? '' : 'disabled'}>${label}</button>
+      </div>
     </article>`;
+  }
+
+  // photo viewer: swipe on phones, arrows/scroll on desktop
+  function gallery(photos, title) {
+    return `<div class="gallery">${photos.map((p, i) => `<figure>${photoTag(p, `${title}, photo ${i + 1}`)}</figure>`).join('')}</div>
+      ${photos.length > 1 ? `<p class="note gcount">${photos.length} photos · swipe to see more</p>` : ''}`;
+  }
+  async function openPhotos(id) {
+    const l = await api('/listings/' + id).catch(() => null);
+    if (!l || !l.photos.length) return;
+    $('vTitle').textContent = l.title;
+    $('vPics').innerHTML = gallery(l.photos, l.title);
+    $('viewDlg').showModal();
   }
 
   async function renderMarket() {
@@ -155,6 +233,8 @@
     const kg = META.categories[listing.category]?.kg ?? 1;
     $('aTitle').textContent = listing.title;
     $('aSub').textContent = `From ${listing.ownerName}, ${listing.block} · ${listing.condition}`;
+    $('aPics').innerHTML = listing.photos.length ? gallery(listing.photos, listing.title) : '';
+    $('aDesc').textContent = listing.description;
     $('aErr').textContent = '';
     $('aDaysF').style.display = action === 'borrow' ? '' : 'none';
     if (action === 'borrow') {
@@ -187,22 +267,26 @@
     $('pSubmit').textContent = { lend: 'List for lending', sell: 'List for sale', free: 'List as giveaway' }[postType];
   }
   $('postSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { postType = b.dataset.t; syncPostFields(); } });
+  let postPics, binPics; // set up in boot, once META.maxPhotos is known
   $('postForm').addEventListener('submit', async e => {
     e.preventDefault();
     if (needLogin()) return;
     $('pErr').textContent = '';
+    const btn = $('pSubmit');
+    btn.disabled = true;
     try {
-      const l = await api('/listings', { method: 'POST', body: {
+      const l = await api('/listings', { method: 'POST', body: toForm({
         userId: me.id, type: postType, title: $('pTitle').value, category: $('pCat').value,
-        condition: $('pCond').value, newPrice: Number($('pNew').value), price: Number($('pPrice').value),
-        maxDays: Number($('pDays').value), description: $('pDesc').value
-      } });
-      e.target.reset(); syncPostFields();
+        condition: $('pCond').value, newPrice: $('pNew').value, price: $('pPrice').value,
+        maxDays: $('pDays').value, description: $('pDesc').value
+      }, postPics.files()) });
+      e.target.reset(); postPics.clear(); syncPostFields();
       toast(l.matchedWishes
         ? `${l.title} is live. It matches ${l.matchedWishes} neighbour wish${l.matchedWishes > 1 ? 'es' : ''}, so they've been told.`
         : `${l.title} is live · +${META.points.list} pts`);
       refresh();
     } catch (err) { $('pErr').textContent = err.message; }
+    btn.disabled = false;
   });
 
   // clearing out: countdown or bin it now
@@ -250,16 +334,19 @@
     }
 
     if (needLogin()) return;
+    const btn = $('bSubmit');
+    btn.disabled = true;
     try {
-      const l = await api('/listings', { method: 'POST', body: {
+      const l = await api('/listings', { method: 'POST', body: toForm({
         userId: me.id, type: 'free', title, category, condition: $('bCond').value,
-        newPrice: Number($('bNew').value), description: $('bDesc').value,
-        hours: Number($('bHours').value), plug, bulky
-      } });
-      e.target.reset(); syncBin(); $('guideBox').hidden = true;
+        newPrice: $('bNew').value, description: $('bDesc').value,
+        hours: $('bHours').value, plug, bulky
+      }, binPics.files()) });
+      e.target.reset(); binPics.clear(); syncBin(); $('guideBox').hidden = true;
       toast(`Countdown started for ${l.title}. Your neighbours have been alerted.`);
       refresh();
     } catch (err) { $('bErr').textContent = err.message; }
+    btn.disabled = false;
   });
 
   async function renderLeaving() {
@@ -426,7 +513,7 @@
     const n = e.target.closest('[data-note]'); if (!n) return;
     $('notes').hidden = true;
     const id = n.dataset.listing;
-    if (!id) return;
+    if (!id) { location.hash = n.dataset.kind === 'offer' ? '#requests' : '#activity'; return; }
     if (n.dataset.kind === 'expired') openGuide(id);
     else if (n.dataset.kind === 'match' || n.dataset.kind === 'leaving') openAction(id);
     else location.hash = '#activity';
@@ -438,7 +525,7 @@
     matchListing = l;
     $('mTitle').textContent = `Someone has a ${l.title}`;
     $('mText').textContent = n.text;
-    $('mCard').innerHTML = card(l).replace(/<button[\s\S]*?<\/button>/, '');
+    $('mCard').innerHTML = card(l).replace(/<button class="btn"[^>]*data-act[\s\S]*?<\/button>/, '');
     $('matchDlg').showModal();
   }
   $('mGo').onclick = () => { $('matchDlg').close(); openAction(matchListing.id); };
@@ -453,9 +540,26 @@
   function mineButtons(l) {
     if (l.status === 'on_loan') return `<button class="btn alt" data-ret="${l.id}">Mark returned</button>`;
     if (l.status === 'expired') return `<button class="btn" data-guide="${l.id}">What now?</button>`;
-    if (l.status === 'available') return `<span class="btns">${l.expiresAt ? `<button class="btn alt" data-guide="${l.id}">Disposal tips</button>` : ''}<button class="btn alt" data-del="${l.id}">Remove</button></span>`;
+    const addPic = l.photos.length < META.maxPhotos ? `<button class="btn alt" data-addpic="${l.id}">Add photo</button>` : '';
+    if (l.status === 'available') return `<span class="btns">${addPic}${l.expiresAt ? `<button class="btn alt" data-guide="${l.id}">Disposal tips</button>` : ''}<button class="btn alt" data-del="${l.id}">Remove</button></span>`;
     return '';
   }
+
+  const thumb = l => l.photos.length
+    ? `<button type="button" class="thumb" data-view="${l.id}" aria-label="See photos">${photoTag(l.photos[0], '')}</button>`
+    : `<span class="thumb none" aria-hidden="true">${esc(l.categoryName.slice(0, 1))}</span>`;
+
+  // adding photos to something already listed, from "Your listings"
+  let picFor = null;
+  $('morePics').addEventListener('change', async () => {
+    const files = await Promise.all([...$('morePics').files].map(shrink));
+    $('morePics').value = '';
+    if (!files.length || !picFor) return;
+    try {
+      await api(`/listings/${picFor}/photos`, { method: 'POST', body: toForm({ userId: me.id }, files) });
+      toast('Photo added'); refresh();
+    } catch (err) { toast(err.message); }
+  });
 
   async function renderActivity() {
     if (!me) {
@@ -465,10 +569,10 @@
     }
     const a = await api(`/users/${me.id}/activity`);
     me.points = a.user.points; saveMe();
-    $('mine').innerHTML = a.mine.length ? a.mine.map(l => `<div class="li"><div><b>${esc(l.title)}</b>
+    $('mine').innerHTML = a.mine.length ? a.mine.map(l => `<div class="li thumbed">${thumb(l)}<div><b>${esc(l.title)}</b>
       <small>${l.expiresAt ? 'Clearing out' : TYPE_LABEL[l.type]} · ${mineStatus(l)}</small></div>${mineButtons(l)}</div>`).join('')
       : '<div class="empty">You have not posted anything yet.</div>';
-    $('borrowing').innerHTML = a.borrowing.length ? a.borrowing.map(l => `<div class="li"><div><b>${esc(l.title)}</b>
+    $('borrowing').innerHTML = a.borrowing.length ? a.borrowing.map(l => `<div class="li thumbed">${thumb(l)}<div><b>${esc(l.title)}</b>
       <small>From ${esc(l.ownerName)}, ${esc(l.block)} · due ${l.dueDate}</small></div>
       <button class="btn" data-ret="${l.id}">Return</button></div>`).join('')
       : '<div class="empty">Nothing borrowed right now.</div>';
@@ -486,6 +590,10 @@
   document.addEventListener('click', async e => {
     const act = e.target.closest('button[data-act]');
     if (act) { if (act.closest('#matchDlg')) return; return openAction(act.dataset.id, act.dataset.act); }
+    const view = e.target.closest('[data-view]');
+    if (view) return openPhotos(view.dataset.view);
+    const addPic = e.target.closest('[data-addpic]');
+    if (addPic) { picFor = addPic.dataset.addpic; return $('morePics').click(); }
     const g = e.target.closest('[data-guide]');
     if (g) return openGuide(g.dataset.guide);
     const r = e.target.closest('[data-ret]'), d = e.target.closest('[data-del]');
@@ -498,7 +606,13 @@
     } catch (err) { toast(err.message); }
   });
 
-  $('reset').onclick = async () => { await api('/reset', { method: 'POST' }); me = null; seenNotes = null; try { localStorage.removeItem('rlUser'); } catch (e) {} renderWho(); toast('Data reset'); refresh(); };
+  $('reset').onclick = async () => {
+    if (!confirm('Wipe everything and load the sample data again?')) return;
+    await api('/reset', { method: 'POST' });
+    me = null; seenNotes = null;
+    try { localStorage.removeItem('rlUser'); } catch (e) {}
+    renderWho(); toast('Data reset'); refresh();
+  };
 
   // tick the countdowns every second, and reload once one runs out
   setInterval(() => {
@@ -517,6 +631,8 @@
     const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'market';
     document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
     document.querySelectorAll('nav a').forEach(a => a.dataset.v === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+    // on phones the tabs scroll sideways, so keep the current one in view
+    document.querySelector('nav a[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
   addEventListener('hashchange', route);
 
@@ -545,6 +661,9 @@
       const users = await api('/users');
       me = users.find(u => u.id === saved.id) || null;
     }
+    postPics = photoPicker('pPhotos', 'pPics');
+    binPics = photoPicker('bPhotos', 'bPics');
+    $('reset').hidden = !META.canReset;
     renderWho(); syncPostFields(); syncBin(); refresh();
   })();
 })();
